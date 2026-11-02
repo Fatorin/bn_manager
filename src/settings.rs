@@ -1,10 +1,10 @@
 use once_cell::sync::Lazy;
 use serde::Deserialize;
-use tracing::error;
+use tracing::{error, info};
 use std::fs;
 use std::path::Path;
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub struct Config {
     pub user_data_path: String,
     /// PVPGN status file; blank disables the PVPGN room list.
@@ -71,7 +71,7 @@ pub static CONFIG: Lazy<Config> = Lazy::new(|| {
 
 fn validate_config(config: &Config) -> bool {
     if !Path::new(&config.user_data_path).exists() {
-        error!("USER_DATA_PATH is empty");
+        error!("USER_DATA_PATH does not exist");
         return false;
     }
     if let Some(url) = config.bot_status_urls.iter().find(|url| !url.starts_with("http://") && !url.starts_with("https://")) {
@@ -83,7 +83,7 @@ fn validate_config(config: &Config) -> bool {
         return false;
     }
     if !Path::new(&config.map_path).exists() {
-        error!("MAP_PATH is empty");
+        error!("MAP_PATH does not exist");
         return false;
     }
     if config.map_valid_code.is_empty() {
@@ -95,19 +95,19 @@ fn validate_config(config: &Config) -> bool {
         return false;
     }
     if config.discord_token.is_empty() {
-        error!("DISCORD_TOKEN cannot be negative is empty");
+        error!("DISCORD_TOKEN is empty");
         return false;
     }
     if config.discord_server_id <= 0 {
-        error!("DISCORD_SERVER_ID cannot be negative is empty");
+        error!("DISCORD_SERVER_ID is not set");
         return false;
     }
     if config.discord_report_channel_id <= 0 {
-        error!("DISCORD_REPORT_CHANNEL_ID cannot be negative is empty");
+        error!("DISCORD_REPORT_CHANNEL_ID is not set");
         return false;
     }
     if config.uid_offset < 0 {
-        error!("UID_OFFSET cannot be negative is empty");
+        error!("UID_OFFSET cannot be negative");
         return false;
     }
     if config.bn_server.is_empty() {
@@ -145,5 +145,5 @@ fn validate_config(config: &Config) -> bool {
 
 pub fn init_config() {
     Lazy::force(&CONFIG);
-    error!("Configuration initialized successfully");
+    info!("Configuration initialized successfully");
 }

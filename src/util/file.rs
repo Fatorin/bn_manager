@@ -6,6 +6,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
+use tracing::{error, warn};
 
 pub fn read_files_in_directory(dir: &Path) -> io::Result<HashMap<String, MapInfo>> {
     let mut maps: HashMap<String, MapInfo> = HashMap::new();
@@ -17,7 +18,7 @@ pub fn read_files_in_directory(dir: &Path) -> io::Result<HashMap<String, MapInfo
                 Ok(map_info) => {
                     maps.insert(map_info.name.clone(), map_info);
                 }
-                Err(e) => println!("Failed to read {}: {}", path.display(), e),
+                Err(e) => warn!("Failed to read {}: {}", path.display(), e),
             }
         }
     }
@@ -82,7 +83,7 @@ pub fn verify_user_credentials(
     let content = match fs::read_to_string(&file_path) {
         Ok(content) => content,
         Err(err) => {
-            println!("讀取檔案失敗: {}", err);
+            error!("讀取檔案失敗: {}", err);
             return Err(ResponseCode::ServerError);
         }
     };
@@ -91,14 +92,14 @@ pub fn verify_user_credentials(
     let captures = match pattern.captures(&content) {
         Some(captures) => captures,
         None => {
-            println!("檔案中未找到密碼格式");
+            error!("檔案中未找到密碼格式");
             return Err(ResponseCode::ServerError);
         }
     };
 
     let stored_password = captures.get(1).map_or("", |m| m.as_str());
     if stored_password.is_empty() {
-        println!("檔案出現空密碼");
+        error!("檔案出現空密碼");
         return Err(ResponseCode::ServerError);
     };
 
@@ -114,8 +115,8 @@ pub fn check_exist(folder: &str, new_file_name: &str) -> Result<usize, ResponseC
 
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
-        Err(_) => {
-            println!("can't load folder");
+        Err(err) => {
+            error!("can't load folder {}: {}", folder, err);
             return Err(ResponseCode::ServerError);
         }
     };
@@ -123,8 +124,8 @@ pub fn check_exist(folder: &str, new_file_name: &str) -> Result<usize, ResponseC
     for entry in entries {
         let entry = match entry {
             Ok(entry) => entry,
-            Err(_) => {
-                println!("can't load file");
+            Err(err) => {
+                warn!("can't load file: {}", err);
                 continue;
             }
         };
@@ -132,7 +133,7 @@ pub fn check_exist(folder: &str, new_file_name: &str) -> Result<usize, ResponseC
         let metadata = match entry.metadata() {
             Ok(metadata) => metadata,
             Err(err) => {
-                println!("can't get file metadata, error: {}", err);
+                warn!("can't get file metadata, error: {}", err);
                 continue;
             }
         };

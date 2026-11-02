@@ -13,6 +13,7 @@ use std::sync::Arc;
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
+use tracing::{info, warn};
 
 pub async fn get_maps(state: Extension<Arc<Mutex<HashMap<String, MapInfo>>>>) -> impl IntoResponse {
     let state = state.lock().await;
@@ -28,14 +29,14 @@ pub async fn upload_map(
     if let Some(header_value) = headers.get("X-API-KEY") {
         let valid_code = header_value.to_str().unwrap_or("").to_string();
         if CONFIG.map_valid_code != valid_code {
-            println!("Valid code is wrong");
+            warn!("Map upload rejected: valid code is wrong");
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({"error": "Valid code is wrong"})),
             );
         }
     } else {
-        println!("Valid code not found");
+        warn!("Map upload rejected: valid code not found");
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({"error": "Valid code not found"})),
@@ -45,7 +46,7 @@ pub async fn upload_map(
     while let Some(field) = multipart.next_field().await.unwrap() {
         let file_name = field.file_name().unwrap().to_string();
         if file_name.is_empty() {
-            println!("Not found map name");
+            info!("Map upload rejected: map name not found");
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({"error": "Not found map name"})),
@@ -67,7 +68,7 @@ pub async fn upload_map(
 
         let data = field.bytes().await.unwrap();
         if &data[..4] != b"HM3W" {
-            println!("Invalid file format");
+            info!("Map upload rejected: invalid file format");
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({"error": "Invalid file format"})),

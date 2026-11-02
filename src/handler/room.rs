@@ -1,13 +1,16 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader};
+use std::sync::atomic::{AtomicBool, Ordering};
 use axum::http::StatusCode;
 use axum::Json;
 use axum::response::IntoResponse;
-use tracing::debug;
+use tracing::{info, warn};
 use crate::model::room::{RoomInfo, RoomStatus};
 use crate::settings::CONFIG;
 use crate::worker::bot_status::bot_rooms;
+
+static PVPGN_READ_FAILING: AtomicBool = AtomicBool::new(false);
 
 pub async fn room_info() -> impl IntoResponse {
     let bots = (!CONFIG.bot_status_urls.is_empty()).then(bot_rooms);
@@ -25,14 +28,22 @@ pub async fn room_info() -> impl IntoResponse {
         None
     } else {
         match read_pvpgn_rooms() {
-            Ok(rooms) => Some(
-                rooms
-                    .into_iter()
-                    .filter(|room| !bot_game_names.contains(&normalize_name(&room.room_name)))
-                    .collect(),
-            ),
+            Ok(rooms) => {
+                if PVPGN_READ_FAILING.swap(false, Ordering::Relaxed) {
+                    info!("PVPGN status file {} is readable again", CONFIG.bn_log_path);
+                }
+                Some(
+                    rooms
+                        .into_iter()
+                        .filter(|room| !bot_game_names.contains(&normalize_name(&room.room_name)))
+                        .collect(),
+                )
+            }
             Err(e) => {
-                debug!("Failed to read PVPGN status file {}: {}", CONFIG.bn_log_path, e);
+                // This runs on every page poll, so log the transition, not every miss.
+                if !PVPGN_READ_FAILING.swap(true, Ordering::Relaxed) {
+                    warn!("Failed to read PVPGN status file {}: {}", CONFIG.bn_log_path, e);
+                }
                 pvpgn_error = true;
                 Some(Vec::new())
             }

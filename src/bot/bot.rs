@@ -1,3 +1,4 @@
+use super::handler::discord_error_summary;
 use crate::settings::CONFIG;
 use crate::telnet;
 use serenity::all::GatewayIntents;
@@ -5,6 +6,7 @@ use serenity::Client;
 use std::time::Duration;
 use tokio::sync::broadcast::Receiver;
 use tokio::time::timeout;
+use tracing::info;
 
 pub struct Bot {
     pub database: sqlx::SqlitePool,
@@ -19,11 +21,6 @@ pub async fn start_discord_bot(
     let intents = GatewayIntents::GUILD_MESSAGES
         | GatewayIntents::DIRECT_MESSAGES
         | GatewayIntents::MESSAGE_CONTENT;
-
-    println!(
-        "username:{}, password:{}",
-        CONFIG.bn_username, CONFIG.bn_password
-    );
 
     let telnet_client = timeout(
         Duration::from_secs(30),
@@ -61,16 +58,16 @@ pub async fn start_discord_bot(
         .await
         .map_err(|e| format!("Error creating client: {}", e))?;
 
-    println!("Discord Bot starting...");
+    info!("Discord Bot starting...");
 
     tokio::select! {
         res = client.start() => {
             if let Err(why) = res {
-                eprintln!("Discord Bot starting failed, ex:{:?}", why);
+                return Err(format!("Discord Bot starting failed: {}", discord_error_summary(&why)).into());
             }
         },
         _ = shutdown.recv() => {
-            println!("Shutting down Discord Bot...");
+            info!("Shutting down Discord Bot...");
             client.shard_manager.shutdown_all().await;
         }
     }

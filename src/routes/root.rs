@@ -8,7 +8,7 @@ use tokio::sync::Mutex;
 use tower_http::cors::CorsLayer;
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::services::ServeDir;
-use tower_http::trace::{DefaultMakeSpan, TraceLayer};
+use tower_http::trace::TraceLayer;
 use crate::handler::map::*;
 use crate::handler::match_history::get_match_histories;
 use crate::handler::room::room_info;
@@ -47,5 +47,5 @@ pub fn routes() -> Router {
         .merge(routes_mmr)
         .merge(routes_maps)
         .layer(cors)
-        .layer(TraceLayer::new_for_http().make_span_with(DefaultMakeSpan::default().include_headers(true)))
+        .layer(TraceLayer::new_for_http())
 }

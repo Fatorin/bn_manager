@@ -6,7 +6,7 @@ use reqwest::header::{ETAG, IF_NONE_MATCH};
 use reqwest::{Client, StatusCode};
 use tokio::sync::broadcast;
 use tokio::time::{interval, Duration, MissedTickBehavior};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::model::room::{BotGame, BotRooms, BotStatus};
 use crate::settings::CONFIG;
@@ -30,7 +30,7 @@ pub fn start_bot_status_worker(shutdown_tx: &broadcast::Sender<()>) {
     let client = match Client::builder().timeout(REQUEST_TIMEOUT).build() {
         Ok(client) => client,
         Err(e) => {
-            warn!("Bot status worker: failed to build HTTP client: {}", e);
+            error!("Bot status worker: failed to build HTTP client: {}", e);
             return;
         }
     };

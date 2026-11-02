@@ -19,6 +19,7 @@ use serenity::Error;
 use std::fs;
 use std::path::Path;
 use std::str::FromStr;
+use tracing::{error, info, warn};
 
 pub async fn handle_interaction(
     db: &sqlx::sqlite::SqlitePool,
@@ -40,9 +41,9 @@ pub async fn handle_interaction(
                     handle_admin_find_account(db, ctx, interaction).await?
                 }
             },
-            Err(err) => eprintln!("unknown interaction, ex:{:?}", err),
+            Err(err) => warn!("unknown interaction, ex:{:?}", err),
         },
-        _ => eprintln!("unknown interaction"),
+        _ => warn!("unknown interaction"),
     }
 
     Ok(())
@@ -73,14 +74,15 @@ async fn handle_register(
         let password = match write_user_data(&username) {
             Ok(password) => password,
             Err(err) => {
-                println!("create user failed, ex:{:?}", err);
+                // Bad or taken names land here too; real failures already logged an error.
+                info!("create user failed, ex:{:?}", err);
                 command_send_message(ctx, command, I18N.get(err.to_i18n_key(), locale)).await?;
                 return Ok(());
             }
         };
 
         if let Err(err) = create_user(db, &discord_id, username).await {
-            println!("create db user failed, ex:{}", err);
+            error!("create db user failed, ex:{}", err);
             command_send_message(
                 ctx,
                 command,
@@ -313,7 +315,8 @@ async fn handle_admin_register(
         let password = match write_user_data(&username) {
             Ok(password) => password,
             Err(err) => {
-                println!("admin create user failed, ex:{:?}", err);
+                // Bad or taken names land here too; real failures already logged an error.
+                info!("admin create user failed, ex:{:?}", err);
                 command_send_message(ctx, command, I18N.get(err.to_i18n_key(), locale)).await?;
                 return Ok(());
             }
@@ -330,7 +333,7 @@ async fn handle_admin_register(
             {
                 Ok(_) => ResponseCode::AdminRegisterSuccess,
                 Err(err) => {
-                    println!("record admin created account failed, ex:{}", err);
+                    error!("record admin created account failed, ex:{}", err);
                     ResponseCode::AdminRegisterLogFailed
                 }
             };
@@ -413,7 +416,7 @@ async fn handle_admin_find_account(
             }
             Ok(None) => I18N.get(ResponseCode::AdminFindAccountNotFound.to_i18n_key(), locale),
             Err(err) => {
-                println!("admin find account failed, ex:{}", err);
+                error!("admin find account failed, ex:{}", err);
                 I18N.get(ResponseCode::ServerError.to_i18n_key(), locale)
             }
         };
@@ -477,8 +480,8 @@ fn write_user_data(username: &str) -> Result<String, ResponseCode> {
 
     let mut template_data: String = match fs::read_to_string("./template/user_template_data.dat") {
         Ok(data) => data,
-        Err(_) => {
-            println!("user not template data");
+        Err(err) => {
+            error!("can't read user template data, ex:{}", err);
             return Err(ResponseCode::ServerError);
         }
     };
@@ -499,7 +502,7 @@ fn write_user_data(username: &str) -> Result<String, ResponseCode> {
     let password = match create_random_password() {
         Some(password) => password,
         None => {
-            println!("create random password failed");
+            error!("create random password failed");
             return Err(ResponseCode::ServerError);
         }
     };
@@ -507,7 +510,7 @@ fn write_user_data(username: &str) -> Result<String, ResponseCode> {
     let pwd_hash = match pvpgn_hash_rs::get_hash_string(&password) {
         Ok(pwd) => pwd,
         Err(_) => {
-            println!("can't create hash password");
+            error!("can't create hash password");
             return Err(ResponseCode::ServerError);
         }
     };
@@ -519,7 +522,7 @@ fn write_user_data(username: &str) -> Result<String, ResponseCode> {
     match fs::write(file_path, template_data.as_bytes()) {
         Ok(()) => Ok(password),
         Err(err) => {
-            println!("can't write file, ex:{}", err);
+            error!("can't write file, ex:{}", err);
             Err(ResponseCode::ServerError)
         }
     }
@@ -557,7 +560,7 @@ async fn find_user(db: &sqlx::sqlite::SqlitePool, discord_id: &str) -> Result<Us
             None => Err(ResponseCode::NotRegistered),
         },
         Err(err) => {
-            println!("An error occurred while querying the user, ex:{:?}", err);
+            error!("An error occurred while querying the user, ex:{:?}", err);
             Err(ResponseCode::ServerError)
         }
     }

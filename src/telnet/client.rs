@@ -8,13 +8,12 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::{oneshot, watch, Mutex as TokioMutex, Notify};
 use tokio::time::timeout;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 const RECONNECT_INITIAL_DELAY: Duration = Duration::from_secs(1);
 const RECONNECT_MAX_DELAY: Duration = Duration::from_secs(60);
 const RECONNECT_COMMAND_WAIT: Duration = Duration::from_secs(15);
 
-#[derive(Debug)]
 pub enum Command {
     Ban(String, u32, String),
     IPBan(String, u32),
@@ -31,6 +30,16 @@ impl fmt::Display for Command {
             Command::ChangePassword(u, p) => write!(f, "/chpass {} {}", u, p),
             Command::Unban(user) => write!(f, "/unlock {}", user),
             Command::UnIPBan(ip) => write!(f, "/ipban d {}", ip),
+        }
+    }
+}
+
+impl Command {
+    /// The command as it may appear in the log. `Display` is the wire format and carries secrets.
+    fn to_log_string(&self) -> String {
+        match self {
+            Command::ChangePassword(u, _) => format!("/chpass {} ***", u),
+            _ => self.to_string(),
         }
     }
 }
@@ -64,7 +73,7 @@ async fn connect_and_login(
     password: &str,
 ) -> Result<(BufReader<OwnedReadHalf>, OwnedWriteHalf), ResponseCode> {
     let stream = TcpStream::connect(server).await.map_err(|e| {
-        error!("Failed to connect to server: {}", e);
+        warn!("Failed to connect to server: {}", e);
         ResponseCode::ServerError
     })?;
 
@@ -75,15 +84,17 @@ async fn connect_and_login(
     let mut buffer = [0u8; 1024];
     loop {
         let n = reader.read(&mut buffer).await.map_err(|e| {
-            error!("Failed to read from server: {}", e);
+            warn!("Failed to read from server: {}", e);
             ResponseCode::ServerError
         })?;
         if n == 0 {
+            warn!("Server closed the connection during login");
             return Err(ResponseCode::ServerError);
         }
         let text = String::from_utf8_lossy(&buffer[..n]).to_lowercase();
 
         if text.contains("login failed.") {
+            error!("BN server rejected the login for {}", username);
             return Err(ResponseCode::ServerError);
         }
         if text.contains("hello") {
@@ -154,7 +165,7 @@ impl ApiClient {
                 match wait_result {
                     Ok(Ok(_)) => {}
                     _ => {
-                        error!("等待重新連線超時");
+                        warn!("等待重新連線超時");
                         return Ok(ApiResult::Error);
                     }
                 }
@@ -168,12 +179,12 @@ impl ApiClient {
 
             // Re-check connection after acquiring lock
             if !matches!(shared_lock.status, ConnectionStatus::Connected { .. }) {
-                error!("連線在等待鎖期間斷開");
+                warn!("連線在等待鎖期間斷開");
                 return Ok(ApiResult::Error);
             }
 
             if shared_lock.current_sender.is_some() {
-                error!("已有待處理的命令");
+                warn!("已有待處理的命令");
                 return Ok(ApiResult::Error);
             }
             shared_lock.current_sender = Some(tx);
@@ -189,10 +200,10 @@ impl ApiClient {
             if let Err(e) = write_result {
                 shared_lock.current_sender = None;
                 shared_lock.status = ConnectionStatus::Disconnected;
-                error!("寫入命令失敗，連線可能已斷開: {}", e);
+                warn!("寫入命令失敗，連線可能已斷開: {}", e);
                 return Ok(ApiResult::Error);
             }
-            info!(">> {}", command);
+            info!(">> {}", command.to_log_string());
         }
 
         match timeout(Duration::from_secs(2), rx).await {
@@ -204,6 +215,7 @@ impl ApiClient {
                 }
             },
             Err(_) => {
+                warn!("等待命令響應超時: {}", command.to_log_string());
                 let mut shared_lock = self.shared.lock().await;
                 shared_lock.current_sender = None;
                 Ok(ApiResult::Timeout)
@@ -214,7 +226,7 @@ impl ApiClient {
 
 async fn write_command(writer: &mut OwnedWriteHalf, cmd: &str) -> Result<(), ResponseCode> {
     write_command_raw(writer, cmd).await.map_err(|e| {
-        error!("Failed to write to server: {}", e);
+        warn!("Failed to write to server: {}", e);
         ResponseCode::ServerError
     })
 }
@@ -265,10 +277,10 @@ async fn reader_loop(
                     };
 
                     if sender.send(api_result).is_err() {
-                        error!("Failed to send response through channel");
+                        warn!("Failed to send response through channel");
                     }
                 } else {
-                    info!("Received response but no active sender found");
+                    debug!("Received response but no active sender found");
                 }
             }
         }
@@ -328,5 +340,18 @@ async fn reconnect_task(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn change_password_is_redacted_only_in_the_log_form() {
+        let command = Command::ChangePassword("alice".to_string(), "hunter2".to_string());
+
+        assert_eq!(command.to_log_string(), "/chpass alice ***");
+        assert_eq!(command.to_string(), "/chpass alice hunter2");
     }
 }

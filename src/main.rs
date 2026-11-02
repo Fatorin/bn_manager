@@ -1,6 +1,9 @@
 use std::net::SocketAddr;
 use tokio::sync::broadcast;
 use tracing::{error, info, Level};
+use tracing_subscriber::filter::Targets;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 mod bot;
 mod database;
 mod handler;
@@ -12,10 +15,19 @@ mod util;
 mod telnet;
 mod worker;
 
+fn log_filter() -> Targets {
+    // serenity's HTTP spans record whole requests (reply bodies with generated passwords,
+    // interaction tokens in the route), and its warnings print the route.
+    Targets::new()
+        .with_default(Level::INFO)
+        .with_target("serenity::http", Level::ERROR)
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    tracing_subscriber::fmt()
-        .with_max_level(Level::INFO)
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer())
+        .with(log_filter())
         .init();
 
     info!("Starting application...");
@@ -99,4 +111,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     info!("Application shutdown complete");
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_filter_keeps_serenity_http_spans_and_warnings_out() {
+        let filter = log_filter();
+
+        assert!(!filter.would_enable("serenity::http::client", &Level::INFO));
+        assert!(!filter.would_enable("serenity::http::client", &Level::WARN));
+        assert!(!filter.would_enable("serenity::http::ratelimiting", &Level::INFO));
+        assert!(filter.would_enable("serenity::gateway::shard", &Level::INFO));
+        assert!(filter.would_enable("bn_manager", &Level::INFO));
+        assert!(!filter.would_enable("bn_manager", &Level::DEBUG));
+    }
 }

@@ -5,14 +5,14 @@ use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
 pub static I18N: Lazy<I18n> = Lazy::new(|| {
     let mut i18n = I18n::new(LANG_EN_US);
 
     let i18n_path = Path::new("./i18n");
     if let Err(err) = i18n.load_resources_from_dir(i18n_path) {
-        eprintln!("無法讀取翻譯文件：{}", err);
+        error!("無法讀取翻譯文件：{}", err);
     }
 
     i18n
@@ -121,10 +121,16 @@ impl I18n {
         // registration into a reply containing no username and no password.
         if locale != self.default_locale {
             if let Some(text) = self.format_from_bundle(key, &self.default_locale, args) {
-                warn!(
-                    "i18n key `{}` missing for locale `{}`, fell back to `{}`",
-                    key, locale, self.default_locale
-                );
+                // Discord sends whatever locale the user's client is set to, so a locale
+                // without a translation file is routine. Only a stale file is worth a warning.
+                if self.bundles.contains_key(locale) {
+                    warn!(
+                        "i18n key `{}` missing for locale `{}`, fell back to `{}`",
+                        key, locale, self.default_locale
+                    );
+                } else {
+                    debug!("no translation for locale `{}`, fell back to `{}`", locale, self.default_locale);
+                }
                 return text;
             }
         }
