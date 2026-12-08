@@ -19,13 +19,16 @@ BN_MANAGER 是一個專為 [PVPGN](https://github.com/pvpgn/pvpgn-server) 設計
 - `/register` - 註冊新帳號
 - `/find_account` - 尋找帳號
 - `/forget_password` - 忘記密碼
-- `/report` - 檢舉玩家
+- `/report` - 檢舉玩家。必填：對戰、被檢舉玩家、檢舉分類、詳細描述；截圖選填。
+  對戰從選單選擇，列出 `bot_status_urls` 中各 bot 進行中或 12 小時內結束的對戰；玩家則從該場的玩家中選擇（包含中離的玩家）。對戰紀錄存在 `recent_games` 資料表，重新啟動後仍會保留。`/report` 必須設定 `bot_status_urls`，留空時所有檢舉都會被拒絕，並提示玩家通知管理員。
+  檢舉會以匿名方式發到檢舉頻道：分類、玩家、對戰與截圖公開顯示，檢舉者與詳細描述只有管理員看得到。
 
 持有 `discord_admin_role_ids` 所列任一身分組的管理員，另外可以使用：
 - `/admin_register` - 建立帳號並產生隨機密碼（回覆僅管理員可見），同時會將建立者記錄到 `admin_created_accounts` 資料表。
 - `/admin_find_account` - 用 Discord 使用者查帳號，或用帳號名稱反查 Discord 使用者，兩個參數擇一填寫。
   只查得到玩家自行 `/register` 的帳號；`/admin_register` 建立的帳號不綁定 Discord，因此查不到。
-  `discord_admin_role_ids` 留空時不會註冊這些指令。
+- `/admin_find_report` - 用檢舉編號查詢檢舉者與詳細描述。檢舉頻道中每則檢舉下方的「Details (admin only)」按鈕也能查看，結果只有按下的管理員看得到。
+  `discord_admin_role_ids` 留空時不會註冊這些指令，也不會出現該按鈕。
 
 ## 使用說明
 

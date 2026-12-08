@@ -6,8 +6,27 @@ server_error = 伺服器發生異常，請洽管理員。
 register_success = 註冊成功！使用者名稱：{$username}，密碼：{$password}。您可以輸入/chpass 新密碼來替換您的密碼。
 not_registered = 您尚未註冊，請輸入/register來註冊帳號。
 password_reset = 您的使用者名稱：{$username}，已完成重置密碼。您的新密碼為：{$password}。
-report_invalid_input = 您的檢舉資料沒有填寫完成，請重新確認一次。
-report_success = 您的檢舉已成功，請等待管理員處理。
+report_invalid_input = 您的檢舉資料不完整。請選擇對戰與被檢舉玩家、檢舉分類，並詳細描述發生經過（至少 10 個字）。
+report_success = 您的檢舉（#{$id}）已送出，請等待管理員處理。檢舉者的身分不會公開，詳細描述也只有管理員看得到。
+report_invalid_screenshot = 截圖只接受 png、jpg、jpeg、gif、webp 格式，且檔案不能超過 8 MB。
+report_unavailable = 檢舉系統目前無法使用，請通知管理員。
+report_match_not_found = 找不到這場對戰，請從選單中選擇。只能檢舉進行中或 12 小時內結束的對戰。
+report_player_not_in_match = 這名玩家不在您選的對戰中，請從選單中選擇玩家。
+report_not_found = 查無此檢舉編號。
+report_detail =
+    檢舉 #{$id}
+    檢舉者：<@{$reporter_id}>（{$reporter_name}，ID：{$reporter_id}）
+    被檢舉玩家：{$reported}
+    對戰：{$match}
+    該場玩家：{$players}
+    分類：{$reason}
+    時間：{$time}
+    詳細描述：{$comment}
+report_reason_game_leaving = 遊戲中離
+report_reason_misconduct = 惡意行為
+report_reason_other = 其他
+report_match_running = 進行中，{$minutes} 分鐘前開始
+report_match_ended = 已結束，{$minutes} 分鐘前結束
 no_permission = 您沒有使用此指令的權限。
 admin_register_success = 帳號建立成功。使用者名稱：{$username}，密碼：{$password}。請將此資訊提供給玩家。
 admin_register_log_failed = 帳號建立成功。使用者名稱：{$username}，密碼：{$password}。注意：稽核紀錄寫入失敗，請通知伺服器管理員。

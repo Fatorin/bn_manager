@@ -1,6 +1,6 @@
 use std::net::SocketAddr;
 use tokio::sync::broadcast;
-use tracing::{error, info, Level};
+use tracing::{error, info, warn, Level};
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -35,6 +35,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     let (shutdown_tx, _) = broadcast::channel(1);
 
+    let sqlite = database::init_sqlite_pool().await?;
+
     if settings::CONFIG.mmr_enabled {
         info!("Connecting to MySQL...");
         database::init_mysql_pool().await;
@@ -46,16 +48,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
 
     if settings::CONFIG.bot_status_urls.is_empty() {
-        info!("No bot status URLs configured, skipping bot status worker");
+        // /report picks its games from these bots, so without them it refuses every report.
+        warn!("No bot status URLs configured: the room list is empty and /report will refuse reports");
     } else {
+        // Games saved before a restart can still be reported; losing them only shortens
+        // that list, so the service carries on without them.
+        if let Err(err) = worker::recent_games::load(&sqlite).await {
+            error!("Loading recent games failed: {}", err);
+        }
+
         info!("Starting bot status worker...");
-        worker::bot_status::start_bot_status_worker(&shutdown_tx);
+        worker::bot_status::start_bot_status_worker(&shutdown_tx, sqlite.clone());
     }
 
     let mut bot_shutdown_rx = shutdown_tx.subscribe();
 
     info!("Starting Discord bot...");
-    let bot_async_task = bot::start_discord_bot(&mut bot_shutdown_rx);
+    let bot_async_task = bot::start_discord_bot(sqlite, &mut bot_shutdown_rx);
     
     let axum_shutdown_tx = shutdown_tx.clone();
     let app = routes::root::routes();

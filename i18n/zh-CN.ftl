@@ -6,8 +6,27 @@ server_error = 服务器发生异常，请联系管理员。
 register_success = 注册成功！用户名：{$username}，密码：{$password}。您可以输入/chpass 新密码来更换您的密码。
 not_registered = 您尚未注册，请输入/register来注册账号。
 password_reset = 您的用户名：{$username}，已完成重置密码。您的新密码为：{$password}。
-report_invalid_input = 您的举报信息未填写完整，请重新确认一次。
-report_success = 您的举报已成功提交，请等待管理员处理。
+report_invalid_input = 您的举报资料不完整。请选择对战与被举报玩家、举报分类，并详细描述发生经过（至少 10 个字）。
+report_success = 您的举报（#{$id}）已提交，请等待管理员处理。举报者的身份不会公开，详细描述也只有管理员看得到。
+report_invalid_screenshot = 截图只接受 png、jpg、jpeg、gif、webp 格式，且文件不能超过 8 MB。
+report_unavailable = 举报系统目前无法使用，请通知管理员。
+report_match_not_found = 找不到这场对战，请从选单中选择。只能举报进行中或 12 小时内结束的对战。
+report_player_not_in_match = 这名玩家不在您选的对战中，请从选单中选择玩家。
+report_not_found = 查无此举报编号。
+report_detail =
+    举报 #{$id}
+    举报者：<@{$reporter_id}>（{$reporter_name}，ID：{$reporter_id}）
+    被举报玩家：{$reported}
+    对战：{$match}
+    该场玩家：{$players}
+    分类：{$reason}
+    时间：{$time}
+    详细描述：{$comment}
+report_reason_game_leaving = 游戏中离
+report_reason_misconduct = 恶意行为
+report_reason_other = 其他
+report_match_running = 进行中，{$minutes} 分钟前开始
+report_match_ended = 已结束，{$minutes} 分钟前结束
 no_permission = 您没有使用此指令的权限。
 admin_register_success = 账号建立成功。用户名：{$username}，密码：{$password}。请将此信息提供给玩家。
 admin_register_log_failed = 账号建立成功。用户名：{$username}，密码：{$password}。注意：审计记录写入失败，请通知服务器管理员。

@@ -14,6 +14,7 @@ pub struct Bot {
 }
 
 pub async fn start_discord_bot(
+    database: sqlx::SqlitePool,
     shutdown: &mut Receiver<()>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let token = &CONFIG.discord_token;
@@ -29,24 +30,6 @@ pub async fn start_discord_bot(
     .await
     .map_err(|_| "Timeout while starting telnet client")?
     .map_err(|e| format!("Couldn't connect to BN server {:?}", e))?;
-
-    let database = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(5)
-        .connect_with(
-            sqlx::sqlite::SqliteConnectOptions::new()
-                .filename(&CONFIG.db_path)
-                .create_if_missing(true),
-        )
-        .await
-        .map_err(|e| format!("Couldn't connect to database: {}", e))?;
-
-    // Migrations are embedded at compile time, so the running binary no longer
-    // needs a ./migrations directory beside it. build.rs makes cargo rebuild
-    // whenever a migration file is added or changed.
-    sqlx::migrate!("./migrations")
-        .run(&database)
-        .await
-        .map_err(|e| format!("Couldn't run database migrations: {}", e))?;
 
     let bot = Bot {
         database,

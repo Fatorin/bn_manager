@@ -9,6 +9,11 @@ const COMMAND_CHANGE_PASSWORD: &'static str = "chpass";
 const COMMAND_REPORT: &'static str = "report";
 const COMMAND_ADMIN_REGISTER: &'static str = "admin_register";
 const COMMAND_ADMIN_FIND_ACCOUNT: &'static str = "admin_find_account";
+const COMMAND_ADMIN_FIND_REPORT: &'static str = "admin_find_report";
+
+/// Shortest description a report may carry; admins can't act on a one-word report.
+pub const REPORT_COMMENT_MIN_CHARS: u16 = 10;
+pub const REPORT_COMMENT_MAX_CHARS: u16 = 1000;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum CommandType {
@@ -18,6 +23,7 @@ pub enum CommandType {
     Report,
     AdminRegister,
     AdminFindAccount,
+    AdminFindReport,
 }
 
 impl CommandType {
@@ -29,6 +35,7 @@ impl CommandType {
             CommandType::Report => COMMAND_REPORT,
             CommandType::AdminRegister => COMMAND_ADMIN_REGISTER,
             CommandType::AdminFindAccount => COMMAND_ADMIN_FIND_ACCOUNT,
+            CommandType::AdminFindReport => COMMAND_ADMIN_FIND_REPORT,
         }
     }
 }
@@ -50,6 +57,7 @@ impl std::str::FromStr for CommandType {
             COMMAND_REPORT => Ok(CommandType::Report),
             COMMAND_ADMIN_REGISTER => Ok(CommandType::AdminRegister),
             COMMAND_ADMIN_FIND_ACCOUNT => Ok(CommandType::AdminFindAccount),
+            COMMAND_ADMIN_FIND_REPORT => Ok(CommandType::AdminFindReport),
             _ => Err("unknown command".to_string()),
         }
     }
@@ -62,6 +70,7 @@ pub fn get_commands() -> Vec<CreateCommand> {
     if CONFIG.has_admin_roles() {
         commands.push(admin_register());
         commands.push(admin_find_account());
+        commands.push(admin_find_report());
     }
 
     commands
@@ -106,63 +115,116 @@ fn change_password() -> CreateCommand {
 }
 
 fn report() -> CreateCommand {
+    // Discord requires every required option to come before the optional ones.
     CreateCommand::new(CommandType::Report)
-        .description("Report Player")
-        .description_localized(i18n::LANG_ZH_TW, "檢舉玩家")
-        .description_localized(i18n::LANG_ZH_CN, "举报玩家")
-        .description_localized(i18n::LANG_KO_KR, "플레이어 신고")
-        .add_option(
-            CreateCommandOption::new(CommandOptionType::String, "username", "UserName")
-                .description_localized(i18n::LANG_ZH_TW, "使用者名稱")
-                .description_localized(i18n::LANG_ZH_CN, "用戶名")
-                .description_localized(i18n::LANG_KO_KR, "사용자 이름")
-                .required(true),
+        .description("Report a player (your identity is not shown publicly)")
+        .description_localized(i18n::LANG_ZH_TW, "檢舉玩家（檢舉者身分不會公開）")
+        .description_localized(i18n::LANG_ZH_CN, "举报玩家（举报者身份不会公开）")
+        .description_localized(
+            i18n::LANG_KO_KR,
+            "플레이어 신고 (신고자 신원은 공개되지 않음)",
         )
         .add_option(
             CreateCommandOption::new(
-                CommandOptionType::Attachment,
-                "attachment",
-                "Replay or screenshot",
+                CommandOptionType::String,
+                "match",
+                "The game, e.g. \"Fate FTW(KR) #1\": pick it from the list",
             )
-            .description_localized(i18n::LANG_ZH_TW, "重播檔案或截圖")
-            .description_localized(i18n::LANG_ZH_CN, "回放文件或截屏")
-            .description_localized(i18n::LANG_KO_KR, "사용자 스크린샷")
+            .description_localized(
+                i18n::LANG_ZH_TW,
+                "對戰房間，例如「Fate FTW(KR) #1」，請從選單選擇",
+            )
+            .description_localized(
+                i18n::LANG_ZH_CN,
+                "对战房间，例如「Fate FTW(KR) #1」，请从选单选择",
+            )
+            .description_localized(
+                i18n::LANG_KO_KR,
+                "경기 방 (예: \"Fate FTW(KR) #1\"), 목록에서 선택",
+            )
+            .set_autocomplete(true)
+            .max_length(100)
             .required(true),
         )
         .add_option(
-            CreateCommandOption::new(CommandOptionType::String, "reason", "Reason for report")
-                .description_localized(i18n::LANG_ZH_TW, "檢舉原因")
-                .description_localized(i18n::LANG_ZH_CN, "举报原因")
-                .description_localized(i18n::LANG_KO_KR, "신고 이유")
-                .required(true)
-                .add_string_choice_localized(
-                    "Game Leaving",
-                    "game_leaving",
-                    [
-                        (i18n::LANG_ZH_TW, "遊戲中離"),
-                        (i18n::LANG_ZH_CN, "游戏中离"),
-                        (i18n::LANG_KO_KR, "게임 이탈"),
-                    ],
-                )
-                .add_string_choice_localized(
-                    "Misconduct",
-                    "misconduct",
-                    [
-                        (i18n::LANG_ZH_TW, "惡意行為"),
-                        (i18n::LANG_ZH_CN, "恶意行为"),
-                        (i18n::LANG_KO_KR, "부정행위"),
-                    ],
-                ),
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "username",
+                "Player you are reporting: pick from that game's players",
+            )
+            .description_localized(i18n::LANG_ZH_TW, "被檢舉玩家，請從該場玩家中選擇")
+            .description_localized(i18n::LANG_ZH_CN, "被举报玩家，请从该场玩家中选择")
+            .description_localized(
+                i18n::LANG_KO_KR,
+                "신고할 플레이어, 해당 경기의 플레이어 중에서 선택",
+            )
+            .set_autocomplete(true)
+            .max_length(32)
+            .required(true),
+        )
+        .add_option(
+            CreateCommandOption::new(
+                CommandOptionType::String,
+                "reason",
+                "Category (shown publicly)",
+            )
+            .description_localized(i18n::LANG_ZH_TW, "檢舉分類（會公開顯示）")
+            .description_localized(i18n::LANG_ZH_CN, "举报分类（会公开显示）")
+            .description_localized(i18n::LANG_KO_KR, "신고 분류 (공개됨)")
+            .required(true)
+            .add_string_choice_localized(
+                "Game Leaving",
+                "game_leaving",
+                [
+                    (i18n::LANG_ZH_TW, "遊戲中離"),
+                    (i18n::LANG_ZH_CN, "游戏中离"),
+                    (i18n::LANG_KO_KR, "게임 이탈"),
+                ],
+            )
+            .add_string_choice_localized(
+                "Misconduct",
+                "misconduct",
+                [
+                    (i18n::LANG_ZH_TW, "惡意行為"),
+                    (i18n::LANG_ZH_CN, "恶意行为"),
+                    (i18n::LANG_KO_KR, "부정행위"),
+                ],
+            )
+            .add_string_choice_localized(
+                "Other",
+                "other",
+                [
+                    (i18n::LANG_ZH_TW, "其他"),
+                    (i18n::LANG_ZH_CN, "其他"),
+                    (i18n::LANG_KO_KR, "기타"),
+                ],
+            ),
         )
         .add_option(
             CreateCommandOption::new(
                 CommandOptionType::String,
                 "comment",
-                "Additional comments (optional)",
+                "Describe in detail what happened (only admins can see this)",
             )
-            .description_localized(i18n::LANG_ZH_TW, "附加說明（選填）")
-            .description_localized(i18n::LANG_ZH_CN, "附加说明（选填）")
-            .description_localized(i18n::LANG_KO_KR, "추가 설명 (선택 사항)")
+            .description_localized(i18n::LANG_ZH_TW, "詳細描述發生經過（僅管理員可見）")
+            .description_localized(i18n::LANG_ZH_CN, "详细描述发生经过（仅管理员可见）")
+            .description_localized(
+                i18n::LANG_KO_KR,
+                "발생한 상황을 자세히 설명 (관리자만 볼 수 있음)",
+            )
+            .min_length(REPORT_COMMENT_MIN_CHARS)
+            .max_length(REPORT_COMMENT_MAX_CHARS)
+            .required(true),
+        )
+        .add_option(
+            CreateCommandOption::new(
+                CommandOptionType::Attachment,
+                "screenshot",
+                "Screenshot (optional, shown publicly)",
+            )
+            .description_localized(i18n::LANG_ZH_TW, "截圖（選填，會公開顯示）")
+            .description_localized(i18n::LANG_ZH_CN, "截图（选填，会公开显示）")
+            .description_localized(i18n::LANG_KO_KR, "스크린샷 (선택 사항, 공개됨)")
             .required(false),
         )
 }
@@ -213,5 +275,22 @@ fn admin_find_account() -> CreateCommand {
             .description_localized(i18n::LANG_ZH_CN, "要查询的账号名称")
             .description_localized(i18n::LANG_KO_KR, "조회할 계정 이름")
             .required(false),
+        )
+}
+
+fn admin_find_report() -> CreateCommand {
+    CreateCommand::new(CommandType::AdminFindReport)
+        .description("[Admin] Show who filed a report, and its full description")
+        .description_localized(i18n::LANG_ZH_TW, "[管理員] 查詢檢舉者與檢舉的詳細內容")
+        .description_localized(i18n::LANG_ZH_CN, "[管理员] 查询举报者与举报的详细内容")
+        .description_localized(i18n::LANG_KO_KR, "[관리자] 신고자와 신고 상세 내용 조회")
+        .dm_permission(false)
+        .add_option(
+            CreateCommandOption::new(CommandOptionType::Integer, "report_id", "Report number")
+                .description_localized(i18n::LANG_ZH_TW, "檢舉編號")
+                .description_localized(i18n::LANG_ZH_CN, "举报编号")
+                .description_localized(i18n::LANG_KO_KR, "신고 번호")
+                .min_int_value(1)
+                .required(true),
         )
 }

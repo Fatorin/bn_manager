@@ -4,12 +4,14 @@ use std::time::Instant;
 use once_cell::sync::Lazy;
 use reqwest::header::{ETAG, IF_NONE_MATCH};
 use reqwest::{Client, StatusCode};
+use sqlx::SqlitePool;
 use tokio::sync::broadcast;
 use tokio::time::{interval, Duration, MissedTickBehavior};
 use tracing::{error, info, warn};
 
 use crate::model::room::{BotGame, BotRooms, BotStatus};
 use crate::settings::CONFIG;
+use crate::worker::recent_games;
 
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
@@ -26,7 +28,7 @@ struct BotSnapshot {
 static SNAPSHOTS: Lazy<RwLock<Vec<Option<BotSnapshot>>>> =
     Lazy::new(|| RwLock::new((0..CONFIG.bot_status_urls.len()).map(|_| None).collect()));
 
-pub fn start_bot_status_worker(shutdown_tx: &broadcast::Sender<()>) {
+pub fn start_bot_status_worker(shutdown_tx: &broadcast::Sender<()>, db: SqlitePool) {
     let client = match Client::builder().timeout(REQUEST_TIMEOUT).build() {
         Ok(client) => client,
         Err(e) => {
@@ -38,6 +40,7 @@ pub fn start_bot_status_worker(shutdown_tx: &broadcast::Sender<()>) {
     for (index, url) in CONFIG.bot_status_urls.iter().enumerate() {
         let client = client.clone();
         let url = url.clone();
+        let db = db.clone();
         let mut shutdown_rx = shutdown_tx.subscribe();
         tokio::spawn(async move {
             let mut ticker = interval(POLL_INTERVAL);
@@ -50,7 +53,7 @@ pub fn start_bot_status_worker(shutdown_tx: &broadcast::Sender<()>) {
                     _ = shutdown_rx.recv() => break,
                 }
 
-                match poll(&client, &url, index, &mut etag).await {
+                match poll(&client, &db, &url, index, &mut etag).await {
                     Ok(()) => {
                         if !was_ok {
                             info!("Bot status {} is reachable again", url);
@@ -72,7 +75,13 @@ pub fn start_bot_status_worker(shutdown_tx: &broadcast::Sender<()>) {
     }
 }
 
-async fn poll(client: &Client, url: &str, index: usize, etag: &mut Option<String>) -> Result<(), String> {
+async fn poll(
+    client: &Client,
+    db: &SqlitePool,
+    url: &str,
+    index: usize,
+    etag: &mut Option<String>,
+) -> Result<(), String> {
     let mut request = client.get(url);
     if let Some(tag) = etag.as_deref() {
         request = request.header(IF_NONE_MATCH, tag);
@@ -80,8 +89,13 @@ async fn poll(client: &Client, url: &str, index: usize, etag: &mut Option<String
     let response = request.send().await.map_err(|e| e.to_string())?;
 
     if response.status() == StatusCode::NOT_MODIFIED {
-        if let Some(snapshot) = SNAPSHOTS.write().unwrap()[index].as_mut() {
+        // Copied out so the lock is not held across the database write.
+        let unchanged = SNAPSHOTS.write().unwrap()[index].as_mut().map(|snapshot| {
             snapshot.updated = Instant::now();
+            (snapshot.bot.clone(), snapshot.games.clone())
+        });
+        if let Some((bot, games)) = unchanged {
+            recent_games::record(db, &bot, &games).await;
             return Ok(());
         }
         // 304 without a stored body (shouldn't happen); refetch unconditionally next tick.
@@ -99,7 +113,7 @@ async fn poll(client: &Client, url: &str, index: usize, etag: &mut Option<String
         .map(str::to_string);
     let status: BotStatus = response.json().await.map_err(|e| e.to_string())?;
 
-    let games = status
+    let games: Vec<BotGame> = status
         .games
         .into_iter()
         .map(|mut game| {
@@ -110,6 +124,8 @@ async fn poll(client: &Client, url: &str, index: usize, etag: &mut Option<String
             game
         })
         .collect();
+
+    recent_games::record(db, &status.bot, &games).await;
 
     SNAPSHOTS.write().unwrap()[index] = Some(BotSnapshot {
         bot: status.bot,
@@ -132,7 +148,11 @@ pub fn bot_rooms() -> Vec<BotRooms> {
             BotRooms {
                 bot: snapshot.bot.clone(),
                 online,
-                games: if online { snapshot.games.clone() } else { Vec::new() },
+                games: if online {
+                    snapshot.games.clone()
+                } else {
+                    Vec::new()
+                },
             }
         })
         .collect()
