@@ -74,9 +74,11 @@ pub async fn get_scores(Query(params): Query<ScoreQuery>) -> impl IntoResponse {
             .into_response();
     };
 
+    // Both queries are built only from fixed fragments and the whitelisted
+    // sort column and order above; every user value is bound.
     // Count query
     let count_query = format!("SELECT COUNT(*) FROM scores WHERE {}", where_clause);
-    let mut count_q = sqlx::query_scalar::<_, i64>(&count_query);
+    let mut count_q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_query));
     for arg in &count_args {
         count_q = count_q.bind(arg);
     }
@@ -97,7 +99,7 @@ pub async fn get_scores(Query(params): Query<ScoreQuery>) -> impl IntoResponse {
         "SELECT id, name, score FROM scores WHERE {} ORDER BY {} {} LIMIT ? OFFSET ?",
         where_clause, sort_by, sort_order
     );
-    let mut data_q = sqlx::query_as::<_, Score>(&data_query);
+    let mut data_q = sqlx::query_as::<_, Score>(sqlx::AssertSqlSafe(data_query));
     for arg in &count_args {
         data_q = data_q.bind(arg);
     }
