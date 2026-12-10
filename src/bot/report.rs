@@ -24,8 +24,8 @@ use tracing::{error, info, warn};
 pub const REPORT_DETAIL_BUTTON_PREFIX: &str = "report_detail:";
 
 const SCREENSHOT_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
-/// Stays under the 10 MiB a bot may upload to a server without boosts.
-const SCREENSHOT_MAX_BYTES: u32 = 8 * 1024 * 1024;
+/// Each screenshot is downloaded and uploaded again, so keep it small; a full-screen PNG still fits.
+const SCREENSHOT_MAX_BYTES: u32 = 4 * 1024 * 1024;
 const SCREENSHOT_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(20);
 /// Marks a "match" value as a picked suggestion, so a typed number such as the "1" of
 /// "#1" is never mistaken for one.
